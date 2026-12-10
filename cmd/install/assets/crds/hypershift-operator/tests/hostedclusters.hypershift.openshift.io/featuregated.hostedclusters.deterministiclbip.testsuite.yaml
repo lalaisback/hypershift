@@ -539,7 +539,7 @@ tests:
             type: Route
             route: {}
 
-  - name: When serviceAnnotations uses an unknown provider prefix, it should fail
+  - name: When serviceAnnotations uses a custom controller prefix, it should pass
     initial: |
       apiVersion: hypershift.openshift.io/v1beta1
       kind: HostedCluster
@@ -576,7 +576,6 @@ tests:
           servicePublishingStrategy:
             type: Route
             route: {}
-    expectedError: "serviceAnnotations keys must start with a known load balancer provider prefix"
 
   - name: When serviceAnnotations uses a CPO-managed annotation key, it should fail
     initial: |
@@ -615,7 +614,207 @@ tests:
           servicePublishingStrategy:
             type: Route
             route: {}
-    expectedError: "serviceAnnotations keys must start with a known load balancer provider prefix"
+    expectedError: "serviceAnnotations keys must not use the reserved kubernetes.io/, k8s.io/ or openshift.io/ domains"
+
+  - name: When serviceAnnotations uses several keys of a third-party controller with a loadBalancerClass, it should pass
+    initial: |
+      apiVersion: hypershift.openshift.io/v1beta1
+      kind: HostedCluster
+      spec:
+        dns:
+          baseDomain: example.com
+        platform:
+          type: AWS
+        pullSecret:
+          name: secret
+        release:
+          image: quay.io/openshift-release-dev/ocp-release:4.15.11-x86_64
+        secretEncryption:
+          aescbc:
+            activeKey:
+              name: key
+          type: aescbc
+        services:
+        - service: APIServer
+          servicePublishingStrategy:
+            type: LoadBalancer
+            loadBalancer:
+              loadBalancerClass: lb.example.com/f5-vip
+              serviceAnnotations:
+                lb.example.com/vip: "10.10.0.10"
+                lb.example.com/partition: "hub"
+                lb.example.com/pool: "kas"
+        - service: OAuthServer
+          servicePublishingStrategy:
+            type: Route
+            route: {}
+        - service: Konnectivity
+          servicePublishingStrategy:
+            type: Route
+            route: {}
+        - service: Ignition
+          servicePublishingStrategy:
+            type: Route
+            route: {}
+
+  - name: When serviceAnnotations uses an openshift.io subdomain key, it should fail
+    initial: |
+      apiVersion: hypershift.openshift.io/v1beta1
+      kind: HostedCluster
+      spec:
+        dns:
+          baseDomain: example.com
+        platform:
+          type: AWS
+        pullSecret:
+          name: secret
+        release:
+          image: quay.io/openshift-release-dev/ocp-release:4.15.11-x86_64
+        secretEncryption:
+          aescbc:
+            activeKey:
+              name: key
+          type: aescbc
+        services:
+        - service: APIServer
+          servicePublishingStrategy:
+            type: LoadBalancer
+            loadBalancer:
+              loadBalancerClass: lb.example.com/f5-vip
+              serviceAnnotations:
+                hypershift.openshift.io/skip-release-image-validation: "true"
+        - service: OAuthServer
+          servicePublishingStrategy:
+            type: Route
+            route: {}
+        - service: Konnectivity
+          servicePublishingStrategy:
+            type: Route
+            route: {}
+        - service: Ignition
+          servicePublishingStrategy:
+            type: Route
+            route: {}
+    expectedError: "serviceAnnotations keys must not use the reserved kubernetes.io/, k8s.io/ or openshift.io/ domains"
+
+  - name: When serviceAnnotations uses the kubernetes.io domain, it should fail
+    initial: |
+      apiVersion: hypershift.openshift.io/v1beta1
+      kind: HostedCluster
+      spec:
+        dns:
+          baseDomain: example.com
+        platform:
+          type: AWS
+        pullSecret:
+          name: secret
+        release:
+          image: quay.io/openshift-release-dev/ocp-release:4.15.11-x86_64
+        secretEncryption:
+          aescbc:
+            activeKey:
+              name: key
+          type: aescbc
+        services:
+        - service: APIServer
+          servicePublishingStrategy:
+            type: LoadBalancer
+            loadBalancer:
+              loadBalancerClass: lb.example.com/f5-vip
+              serviceAnnotations:
+                kubernetes.io/service-name: "kas"
+        - service: OAuthServer
+          servicePublishingStrategy:
+            type: Route
+            route: {}
+        - service: Konnectivity
+          servicePublishingStrategy:
+            type: Route
+            route: {}
+        - service: Ignition
+          servicePublishingStrategy:
+            type: Route
+            route: {}
+    expectedError: "serviceAnnotations keys must not use the reserved kubernetes.io/, k8s.io/ or openshift.io/ domains"
+
+  - name: When serviceAnnotations uses a k8s.io subdomain key, it should fail
+    initial: |
+      apiVersion: hypershift.openshift.io/v1beta1
+      kind: HostedCluster
+      spec:
+        dns:
+          baseDomain: example.com
+        platform:
+          type: AWS
+        pullSecret:
+          name: secret
+        release:
+          image: quay.io/openshift-release-dev/ocp-release:4.15.11-x86_64
+        secretEncryption:
+          aescbc:
+            activeKey:
+              name: key
+          type: aescbc
+        services:
+        - service: APIServer
+          servicePublishingStrategy:
+            type: LoadBalancer
+            loadBalancer:
+              loadBalancerClass: lb.example.com/f5-vip
+              serviceAnnotations:
+                node.k8s.io/zone: "a"
+        - service: OAuthServer
+          servicePublishingStrategy:
+            type: Route
+            route: {}
+        - service: Konnectivity
+          servicePublishingStrategy:
+            type: Route
+            route: {}
+        - service: Ignition
+          servicePublishingStrategy:
+            type: Route
+            route: {}
+    expectedError: "serviceAnnotations keys must not use the reserved kubernetes.io/, k8s.io/ or openshift.io/ domains"
+
+  - name: When serviceAnnotations uses a domain that only ends with kubernetes, it should pass
+    initial: |
+      apiVersion: hypershift.openshift.io/v1beta1
+      kind: HostedCluster
+      spec:
+        dns:
+          baseDomain: example.com
+        platform:
+          type: AWS
+        pullSecret:
+          name: secret
+        release:
+          image: quay.io/openshift-release-dev/ocp-release:4.15.11-x86_64
+        secretEncryption:
+          aescbc:
+            activeKey:
+              name: key
+          type: aescbc
+        services:
+        - service: APIServer
+          servicePublishingStrategy:
+            type: LoadBalancer
+            loadBalancer:
+              loadBalancerClass: lb.example.com/f5-vip
+              serviceAnnotations:
+                lb.notkubernetes.io/vip: "10.10.0.11"
+        - service: OAuthServer
+          servicePublishingStrategy:
+            type: Route
+            route: {}
+        - service: Konnectivity
+          servicePublishingStrategy:
+            type: Route
+            route: {}
+        - service: Ignition
+          servicePublishingStrategy:
+            type: Route
+            route: {}
 
   - name: When serviceAnnotations uses the GCP load balancer type annotation, it should fail
     initial: |
@@ -1549,7 +1748,507 @@ tests:
             route: {}
     expectedError: "at least 1 chars long"
 
+  - name: When the guest ingress loadBalancerService sets a class and annotations, it should pass
+    initial: |
+      apiVersion: hypershift.openshift.io/v1beta1
+      kind: HostedCluster
+      spec:
+        dns:
+          baseDomain: example.com
+        platform:
+          type: AWS
+        pullSecret:
+          name: secret
+        release:
+          image: quay.io/openshift-release-dev/ocp-release:4.15.11-x86_64
+        secretEncryption:
+          aescbc:
+            activeKey:
+              name: key
+          type: aescbc
+        operatorConfiguration:
+          ingressOperator:
+            loadBalancerService:
+              loadBalancerClass: lb.example.com/f5-vip
+              serviceAnnotations:
+                lb.example.com/vip: "10.20.0.10"
+        services:
+        - service: APIServer
+          servicePublishingStrategy:
+            type: LoadBalancer
+        - service: OAuthServer
+          servicePublishingStrategy:
+            type: Route
+            route: {}
+        - service: Konnectivity
+          servicePublishingStrategy:
+            type: Route
+            route: {}
+        - service: Ignition
+          servicePublishingStrategy:
+            type: Route
+            route: {}
+
+  - name: When the guest ingress loadBalancerService sets only a class, it should pass
+    initial: |
+      apiVersion: hypershift.openshift.io/v1beta1
+      kind: HostedCluster
+      spec:
+        dns:
+          baseDomain: example.com
+        platform:
+          type: AWS
+        pullSecret:
+          name: secret
+        release:
+          image: quay.io/openshift-release-dev/ocp-release:4.15.11-x86_64
+        secretEncryption:
+          aescbc:
+            activeKey:
+              name: key
+          type: aescbc
+        operatorConfiguration:
+          ingressOperator:
+            loadBalancerService:
+              loadBalancerClass: lb.example.com/f5-vip
+        services:
+        - service: APIServer
+          servicePublishingStrategy:
+            type: LoadBalancer
+        - service: OAuthServer
+          servicePublishingStrategy:
+            type: Route
+            route: {}
+        - service: Konnectivity
+          servicePublishingStrategy:
+            type: Route
+            route: {}
+        - service: Ignition
+          servicePublishingStrategy:
+            type: Route
+            route: {}
+
+  - name: When the guest ingress loadBalancerService is empty, it should fail
+    initial: |
+      apiVersion: hypershift.openshift.io/v1beta1
+      kind: HostedCluster
+      spec:
+        dns:
+          baseDomain: example.com
+        platform:
+          type: AWS
+        pullSecret:
+          name: secret
+        release:
+          image: quay.io/openshift-release-dev/ocp-release:4.15.11-x86_64
+        secretEncryption:
+          aescbc:
+            activeKey:
+              name: key
+          type: aescbc
+        operatorConfiguration:
+          ingressOperator:
+            loadBalancerService:
+              {}
+        services:
+        - service: APIServer
+          servicePublishingStrategy:
+            type: LoadBalancer
+        - service: OAuthServer
+          servicePublishingStrategy:
+            type: Route
+            route: {}
+        - service: Konnectivity
+          servicePublishingStrategy:
+            type: Route
+            route: {}
+        - service: Ignition
+          servicePublishingStrategy:
+            type: Route
+            route: {}
+    expectedError: "at least 1 properties"
+
+  - name: When the guest ingress loadBalancerService uses a reserved annotation key, it should fail
+    initial: |
+      apiVersion: hypershift.openshift.io/v1beta1
+      kind: HostedCluster
+      spec:
+        dns:
+          baseDomain: example.com
+        platform:
+          type: AWS
+        pullSecret:
+          name: secret
+        release:
+          image: quay.io/openshift-release-dev/ocp-release:4.15.11-x86_64
+        secretEncryption:
+          aescbc:
+            activeKey:
+              name: key
+          type: aescbc
+        operatorConfiguration:
+          ingressOperator:
+            loadBalancerService:
+              loadBalancerClass: lb.example.com/f5-vip
+              serviceAnnotations:
+                service.beta.kubernetes.io/aws-load-balancer-internal: "true"
+        services:
+        - service: APIServer
+          servicePublishingStrategy:
+            type: LoadBalancer
+        - service: OAuthServer
+          servicePublishingStrategy:
+            type: Route
+            route: {}
+        - service: Konnectivity
+          servicePublishingStrategy:
+            type: Route
+            route: {}
+        - service: Ignition
+          servicePublishingStrategy:
+            type: Route
+            route: {}
+    expectedError: "serviceAnnotations keys must not use the reserved kubernetes.io/, k8s.io/ or openshift.io/ domains"
+
+  - name: When the guest ingress loadBalancerService class is not a qualified name, it should fail
+    initial: |
+      apiVersion: hypershift.openshift.io/v1beta1
+      kind: HostedCluster
+      spec:
+        dns:
+          baseDomain: example.com
+        platform:
+          type: AWS
+        pullSecret:
+          name: secret
+        release:
+          image: quay.io/openshift-release-dev/ocp-release:4.15.11-x86_64
+        secretEncryption:
+          aescbc:
+            activeKey:
+              name: key
+          type: aescbc
+        operatorConfiguration:
+          ingressOperator:
+            loadBalancerService:
+              loadBalancerClass: not a class
+        services:
+        - service: APIServer
+          servicePublishingStrategy:
+            type: LoadBalancer
+        - service: OAuthServer
+          servicePublishingStrategy:
+            type: Route
+            route: {}
+        - service: Konnectivity
+          servicePublishingStrategy:
+            type: Route
+            route: {}
+        - service: Ignition
+          servicePublishingStrategy:
+            type: Route
+            route: {}
+    expectedError: "loadBalancerClass must be a valid qualified-name"
+
   onUpdate:
+  - name: When the guest ingress loadBalancerService annotations change, it should pass
+    initial: |
+      apiVersion: hypershift.openshift.io/v1beta1
+      kind: HostedCluster
+      spec:
+        dns:
+          baseDomain: example.com
+        platform:
+          type: AWS
+        pullSecret:
+          name: secret
+        release:
+          image: quay.io/openshift-release-dev/ocp-release:4.15.11-x86_64
+        secretEncryption:
+          aescbc:
+            activeKey:
+              name: key
+          type: aescbc
+        operatorConfiguration:
+          ingressOperator:
+            loadBalancerService:
+              loadBalancerClass: lb.example.com/f5-vip
+              serviceAnnotations:
+                lb.example.com/vip: "10.20.0.10"
+        services:
+        - service: APIServer
+          servicePublishingStrategy:
+            type: LoadBalancer
+        - service: OAuthServer
+          servicePublishingStrategy:
+            type: Route
+            route: {}
+        - service: Konnectivity
+          servicePublishingStrategy:
+            type: Route
+            route: {}
+        - service: Ignition
+          servicePublishingStrategy:
+            type: Route
+            route: {}
+    updated: |
+      apiVersion: hypershift.openshift.io/v1beta1
+      kind: HostedCluster
+      spec:
+        dns:
+          baseDomain: example.com
+        platform:
+          type: AWS
+        pullSecret:
+          name: secret
+        release:
+          image: quay.io/openshift-release-dev/ocp-release:4.15.11-x86_64
+        secretEncryption:
+          aescbc:
+            activeKey:
+              name: key
+          type: aescbc
+        operatorConfiguration:
+          ingressOperator:
+            loadBalancerService:
+              loadBalancerClass: lb.example.com/f5-vip
+              serviceAnnotations:
+                lb.example.com/vip: "10.20.0.11"
+        services:
+        - service: APIServer
+          servicePublishingStrategy:
+            type: LoadBalancer
+        - service: OAuthServer
+          servicePublishingStrategy:
+            type: Route
+            route: {}
+        - service: Konnectivity
+          servicePublishingStrategy:
+            type: Route
+            route: {}
+        - service: Ignition
+          servicePublishingStrategy:
+            type: Route
+            route: {}
+    expected: |
+      apiVersion: hypershift.openshift.io/v1beta1
+      kind: HostedCluster
+      spec:
+        capabilities: {}
+        controllerAvailabilityPolicy: HighlyAvailable
+        dns:
+          baseDomain: example.com
+        etcd:
+          managed:
+            storage:
+              persistentVolume:
+                size: 8Gi
+              type: PersistentVolume
+          managementType: Managed
+        platform:
+          type: AWS
+        pullSecret:
+          name: secret
+        release:
+          image: quay.io/openshift-release-dev/ocp-release:4.15.11-x86_64
+        secretEncryption:
+          aescbc:
+            activeKey:
+              name: key
+          type: aescbc
+        infrastructureAvailabilityPolicy: SingleReplica
+        issuerURL: https://kubernetes.default.svc
+        networking:
+          clusterNetwork:
+          - cidr: 10.132.0.0/14
+          networkType: OVNKubernetes
+          serviceNetwork:
+          - cidr: 172.31.0.0/16
+        olmCatalogPlacement: management
+        operatorConfiguration:
+          ingressOperator:
+            loadBalancerService:
+              loadBalancerClass: lb.example.com/f5-vip
+              serviceAnnotations:
+                lb.example.com/vip: "10.20.0.11"
+        services:
+        - service: APIServer
+          servicePublishingStrategy:
+            type: LoadBalancer
+        - service: OAuthServer
+          servicePublishingStrategy:
+            type: Route
+            route: {}
+        - service: Konnectivity
+          servicePublishingStrategy:
+            type: Route
+            route: {}
+        - service: Ignition
+          servicePublishingStrategy:
+            type: Route
+            route: {}
+
+  - name: When the guest ingress loadBalancerService class changes, it should fail
+    initial: |
+      apiVersion: hypershift.openshift.io/v1beta1
+      kind: HostedCluster
+      spec:
+        dns:
+          baseDomain: example.com
+        platform:
+          type: AWS
+        pullSecret:
+          name: secret
+        release:
+          image: quay.io/openshift-release-dev/ocp-release:4.15.11-x86_64
+        secretEncryption:
+          aescbc:
+            activeKey:
+              name: key
+          type: aescbc
+        operatorConfiguration:
+          ingressOperator:
+            loadBalancerService:
+              loadBalancerClass: lb.example.com/f5-vip
+              serviceAnnotations:
+                lb.example.com/vip: "10.20.0.10"
+        services:
+        - service: APIServer
+          servicePublishingStrategy:
+            type: LoadBalancer
+        - service: OAuthServer
+          servicePublishingStrategy:
+            type: Route
+            route: {}
+        - service: Konnectivity
+          servicePublishingStrategy:
+            type: Route
+            route: {}
+        - service: Ignition
+          servicePublishingStrategy:
+            type: Route
+            route: {}
+    updated: |
+      apiVersion: hypershift.openshift.io/v1beta1
+      kind: HostedCluster
+      spec:
+        dns:
+          baseDomain: example.com
+        platform:
+          type: AWS
+        pullSecret:
+          name: secret
+        release:
+          image: quay.io/openshift-release-dev/ocp-release:4.15.11-x86_64
+        secretEncryption:
+          aescbc:
+            activeKey:
+              name: key
+          type: aescbc
+        operatorConfiguration:
+          ingressOperator:
+            loadBalancerService:
+              loadBalancerClass: lb.example.com/other
+              serviceAnnotations:
+                lb.example.com/vip: "10.20.0.10"
+        services:
+        - service: APIServer
+          servicePublishingStrategy:
+            type: LoadBalancer
+        - service: OAuthServer
+          servicePublishingStrategy:
+            type: Route
+            route: {}
+        - service: Konnectivity
+          servicePublishingStrategy:
+            type: Route
+            route: {}
+        - service: Ignition
+          servicePublishingStrategy:
+            type: Route
+            route: {}
+    expectedError: "loadBalancerClass is immutable"
+
+  - name: When the guest ingress loadBalancerService class is removed, it should fail
+    initial: |
+      apiVersion: hypershift.openshift.io/v1beta1
+      kind: HostedCluster
+      spec:
+        dns:
+          baseDomain: example.com
+        platform:
+          type: AWS
+        pullSecret:
+          name: secret
+        release:
+          image: quay.io/openshift-release-dev/ocp-release:4.15.11-x86_64
+        secretEncryption:
+          aescbc:
+            activeKey:
+              name: key
+          type: aescbc
+        operatorConfiguration:
+          ingressOperator:
+            loadBalancerService:
+              loadBalancerClass: lb.example.com/f5-vip
+              serviceAnnotations:
+                lb.example.com/vip: "10.20.0.10"
+        services:
+        - service: APIServer
+          servicePublishingStrategy:
+            type: LoadBalancer
+        - service: OAuthServer
+          servicePublishingStrategy:
+            type: Route
+            route: {}
+        - service: Konnectivity
+          servicePublishingStrategy:
+            type: Route
+            route: {}
+        - service: Ignition
+          servicePublishingStrategy:
+            type: Route
+            route: {}
+    updated: |
+      apiVersion: hypershift.openshift.io/v1beta1
+      kind: HostedCluster
+      spec:
+        dns:
+          baseDomain: example.com
+        platform:
+          type: AWS
+        pullSecret:
+          name: secret
+        release:
+          image: quay.io/openshift-release-dev/ocp-release:4.15.11-x86_64
+        secretEncryption:
+          aescbc:
+            activeKey:
+              name: key
+          type: aescbc
+        operatorConfiguration:
+          ingressOperator:
+            loadBalancerService:
+              serviceAnnotations:
+                lb.example.com/vip: "10.20.0.10"
+        services:
+        - service: APIServer
+          servicePublishingStrategy:
+            type: LoadBalancer
+        - service: OAuthServer
+          servicePublishingStrategy:
+            type: Route
+            route: {}
+        - service: Konnectivity
+          servicePublishingStrategy:
+            type: Route
+            route: {}
+        - service: Ignition
+          servicePublishingStrategy:
+            type: Route
+            route: {}
+    expectedError: "loadBalancerClass is immutable"
+
   - name: When serviceAnnotations is changed it should fail (immutable during TechPreview)
     initial: |
       apiVersion: hypershift.openshift.io/v1beta1
