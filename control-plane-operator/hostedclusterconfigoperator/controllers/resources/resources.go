@@ -1183,6 +1183,19 @@ func (r *reconciler) reconcileIngressController(ctx context.Context, hcp *hyperv
 		errs = append(errs, fmt.Errorf("failed to reconcile default ingress controller: %w", err))
 	}
 
+	lbService := manifests.IngressDefaultIngressLoadBalancerService()
+	if p.LoadBalancerService != nil {
+		if _, err := r.CreateOrUpdate(ctx, r.client, lbService, func() error {
+			return ingress.ReconcileDefaultIngressLoadBalancerService(lbService, p.LoadBalancerService)
+		}); err != nil {
+			errs = append(errs, fmt.Errorf("failed to reconcile default ingress load balancer service: %w", err))
+		}
+	} else if err := r.client.Delete(ctx, lbService); err != nil && !apierrors.IsNotFound(err) {
+		// Delete directly rather than Get then Delete: the Service usually does
+		// not exist and this keeps the reconcile free of an extra read.
+		errs = append(errs, fmt.Errorf("failed to delete default ingress load balancer service: %w", err))
+	}
+
 	// When the user provides a custom default certificate, use the secret synced
 	// into the control plane namespace as the source. Otherwise, fall back to the
 	// CPO-generated wildcard cert. IBM Cloud's ingress controller does not consume a
