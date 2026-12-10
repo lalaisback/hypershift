@@ -22,3 +22,15 @@ func IngressDefaultIngressNodePortService() *corev1.Service {
 		},
 	}
 }
+
+// IngressDefaultIngressLoadBalancerService is the Service of type LoadBalancer
+// that publishes the default ingress controller when
+// spec.operatorConfiguration.ingressOperator.loadBalancerService is set.
+func IngressDefaultIngressLoadBalancerService() *corev1.Service {
+	return &corev1.Service{
+		ObjectMeta: metav1.ObjectMeta{
+			Name:      "router-default-lb",
+			Namespace: "openshift-ingress",
+		},
+	}
+}

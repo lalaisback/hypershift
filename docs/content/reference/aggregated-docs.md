@@ -18005,7 +18005,7 @@ values.
   the Control Plane Operator only applies them to the `APIServer` service. Values set on
   `OAuthServer`, `Konnectivity`, or `Ignition` are ignored.
 - **No typed per-provider API.** Annotation keys and values are not semantically validated
-  beyond the allowlist and size limits described in Validation rules.
+  beyond the reserved domains and size limits described in Validation rules.
 - **No automated DNS management.** On self-managed platforms without ExternalDNS, you must
   update DNS records yourself.
 - **No hostname indirection.** Day 1 controls IP addresses only.
@@ -18095,7 +18095,7 @@ created. Delete that HostedCluster, install the HyperShift Operator with
 | Field | Type | Required | Notes |
 |-------|------|----------|-------|
 | `loadBalancerClass` | string | Optional | Kubernetes qualified name. Maximum 253 characters, name segment maximum 63 characters. Omit it when the management cluster has a single load balancer controller. |
-| `serviceAnnotations` | map[string]string | Optional | Minimum 1 and maximum 10 entries. Keys must match the allowlist and be valid qualified names of at most 317 characters. Values are limited to 253 characters. |
+| `serviceAnnotations` | map[string]string | Optional | Minimum 1 and maximum 10 entries. Keys must not use the reserved domains and must be valid qualified names of at most 317 characters. Values are limited to 253 characters. |
 
 Both fields are under:
 
@@ -18172,9 +18172,10 @@ oc apply -f hostedcluster.yaml
 
 ### Provider examples
 
-The annotation allowlist accepts the following prefixes. The examples are illustrative: your
-controller must be configured to watch the selected class, and annotation keys and values must
-match what that controller expects.
+Annotation keys are free-form, apart from the reserved domains listed in
+Validation rules, so any load balancer controller can be used. The examples
+are illustrative: your controller must be configured to watch the selected class, and annotation
+keys and values must match what that controller expects.
 
 | Provider | `loadBalancerClass` | Example `serviceAnnotations` |
 |----------|--------------------|------------------------------|
@@ -18186,14 +18187,15 @@ match what that controller expects.
 | F5 BIG-IP CIS | `f5.com/f5-bigip` | `cis.f5.com/ip: "10.2.2.50"` or `cis.f5.com/ipamLabel: "production"` |
 | Cilium | `io.cilium/bgp-control-plane` or `io.cilium/l2-announcer` | `lbipam.cilium.io/ips: "10.3.3.50"` |
 | OpenStack | Omit | `loadbalancer.openstack.org/floating-network-id: "<uuid>"` selects the floating IP network, not a specific address |
+| Any other controller | The class your controller watches, for example `lb.example.com/vip` | The keys your controller reads, for example `lb.example.com/address: "10.10.0.10"` |
 
 !!! note "AWS Elastic IPs"
 
     The EIP example assumes the AWS cloud-controller-manager (CCM) path. If the AWS Load
     Balancer Controller mutates Services, its default scheme is internal, and EIP allocations
     require an internet-facing load balancer. The
-    `service.beta.kubernetes.io/aws-load-balancer-scheme` annotation is not in the allowlist,
-    so `serviceAnnotations` cannot select the scheme. Use a management cluster configuration
+    `service.beta.kubernetes.io/aws-load-balancer-scheme` annotation is in the reserved
+    `kubernetes.io` domain, so `serviceAnnotations` cannot select the scheme. Use a management cluster configuration
     where the controller creates an internet-facing load balancer, or scope this example to
     CCM. The number of EIP allocations must match the number of selected subnets.
 
@@ -18210,8 +18212,8 @@ match what that controller expects.
     `loadbalancer.openstack.org/floating-network-id` selects the external network used to
     allocate a floating IP; it does not pin a specific address. The OpenStack cloud provider
     takes a specific floating IP from `Service.spec.loadBalancerIP`, which this feature does
-    not expose in Day 1. OpenStack appears here because its annotation prefix is in the
-    allowlist, not because it provides deterministic address assignment.
+    not expose in Day 1. OpenStack appears here as an example of an accepted annotation, not
+    because it provides deterministic address assignment.
 
 !!! note "Multiple load balancer controllers"
 
@@ -18248,21 +18250,18 @@ HostedCluster is created.
 ### `serviceAnnotations`
 
 - Minimum 1 and maximum 10 annotations per service entry.
-- Keys must start with one of these prefixes:
+- Keys are free-form, except keys in the reserved `kubernetes.io/`, `k8s.io/` and
+  `openshift.io/` domains and their subdomains (for example `service.beta.kubernetes.io/` or
+  `hypershift.openshift.io/`). Those keys are owned by Kubernetes, cloud providers and OpenShift
+  components. The following reserved prefixes stay accepted for backward compatibility:
 
     | Prefix | Provider |
     |--------|----------|
-    | `metallb.io/` | MetalLB (current) |
-    | `metallb.universe.tf/` | MetalLB (legacy) |
     | `service.beta.kubernetes.io/aws-load-balancer-eip` | AWS NLB Elastic IP |
     | `service.beta.kubernetes.io/aws-load-balancer-subnet` | AWS NLB subnet |
     | `service.beta.kubernetes.io/aws-load-balancer-target-group` | AWS NLB target group |
     | `service.beta.kubernetes.io/azure-load-balancer-ipv` | Azure IPv4/IPv6 address |
     | `service.beta.kubernetes.io/azure-load-balancer-resource-group` | Azure resource group |
-    | `networking.gke.io/` | GCP, **except** `networking.gke.io/load-balancer-type` |
-    | `cis.f5.com/` | F5 BIG-IP CIS |
-    | `lbipam.cilium.io/` | Cilium LB IPAM |
-    | `loadbalancer.openstack.org/` | OpenStack |
 
 - `networking.gke.io/load-balancer-type` is explicitly rejected because it controls whether
   the load balancer is internal or external.
@@ -18270,8 +18269,7 @@ HostedCluster is created.
   segment that starts and ends with an alphanumeric character. Keys are limited to 317
   characters and the name segment to 63 characters.
 - Values are limited to 253 characters.
-- The allowlist validates the provider prefix only. It does not validate that the annotation
-  key or value is correct for the provider.
+- Admission does not validate that the annotation key or value is correct for the provider.
 
 ### `loadBalancerClass`
 
@@ -18323,12 +18321,49 @@ use them.
   annotation map.
 - Annotations set by other controllers, such as the MetalLB pool status, are preserved across
   reconciliation.
-- For keys that pass the allowlist and are also written by HyperShift, HyperShift's value
+- For keys that pass admission and are also written by HyperShift, HyperShift's value
   wins. On AWS, `service.beta.kubernetes.io/aws-load-balancer-type` is managed by HyperShift
-  but is not in the allowlist, so setting it in `serviceAnnotations` is rejected at admission
+  and is in the reserved `kubernetes.io` domain, so setting it in `serviceAnnotations` is rejected at admission
   rather than silently skipped.
 - Removing an annotation from the HostedCluster is not possible in Day 1 because the fields
   are immutable.
+
+## Publish the hosted cluster ingress through a LoadBalancer class
+
+When the hosted cluster runs its own load balancer controller, set
+`spec.operatorConfiguration.ingressOperator.loadBalancerService`. It uses the same
+`DeterministicLBIP` feature gate.
+
+```yaml
+spec:
+  operatorConfiguration:
+    ingressOperator:
+      loadBalancerService:
+        loadBalancerClass: lb.example.com/vip
+        serviceAnnotations:
+          lb.example.com/address: "10.20.0.10"
+```
+
+The hosted cluster config operator then:
+
+- publishes the default ingress controller with the `Private` endpoint publishing strategy, so
+  the ingress operator does not create its own LoadBalancer Service. `endpointPublishingStrategy`
+  is ignored. The default ingress controller is only configured when it is first created: set
+  the field when you create the HostedCluster.
+- creates the Service `openshift-ingress/router-default-lb` in the hosted cluster, of type
+  LoadBalancer, with the class and annotations, selecting the default router pods on ports 80
+  and 443.
+
+Rules:
+
+- `loadBalancerClass` is immutable, like the Service field. Remove the whole
+  `loadBalancerService` block to delete the Service, then set it again with another class.
+- `serviceAnnotations` follows the same key rules as the control plane field and can be
+  changed. Keys removed from the map are removed from the Service; annotations written by other
+  controllers are kept. The keys HyperShift manages are listed in the
+  `hypershift.openshift.io/managed-service-annotations` annotation of the Service.
+- The `*.apps` DNS record is not managed by HyperShift: point it to the address in
+  `router-default-lb` status.
 
 ## Upgrade, downgrade, and version skew
 
@@ -18369,13 +18404,13 @@ use them.
   the control plane endpoint. In dual-stack environments, use an address from the Service's
   primary IP family, which is the family of that first entry. A secondary-family address is
   not consumed by the control plane endpoint.
-- No semantic validation of provider annotation keys or values. A misspelled key inside an
-  allowed prefix passes admission; the controller ignores it, and the Service may stay
+- No semantic validation of provider annotation keys or values. A misspelled key passes
+  admission; the controller ignores it, and the Service may stay
   `Pending` or fall back to a dynamically assigned address.
 - A `loadBalancerClass` with no matching controller leaves the Service `Pending` indefinitely.
 - No automatic DNS management on self-managed platforms.
-- No support for PowerVS or IBM Cloud. The feature targets the load balancer providers in the
-  allowlist.
+- The feature works with any load balancer controller on the management cluster that honors
+  `loadBalancerClass` and its own annotations.
 
 ## Troubleshooting
 
@@ -18383,7 +18418,8 @@ use them.
 
 Look for messages such as:
 
-- `serviceAnnotations keys must start with a known load balancer provider prefix`
+- `serviceAnnotations keys must not use the reserved kubernetes.io/, k8s.io/ or openshift.io/ domains`
+- `networking.gke.io/load-balancer-type is not allowed`
 - `annotation keys must be valid qualified names`
 - `annotation keys must be at most 317 characters`
 - `annotation values must be at most 253 characters`
@@ -18420,8 +18456,8 @@ Check the following:
    class that no controller handles, the Service never gets an address. Omit the class if you
    are unsure.
 3. The requested address or pool exists and has free addresses.
-4. The annotation key is spelled exactly as the provider expects. The allowlist checks only
-   the prefix.
+4. The annotation key is spelled exactly as the provider expects. Admission does not check
+   provider keys.
 5. For private clusters, inspect `kube-apiserver-private`. For `PublicAndPrivate` clusters,
    inspect the public Service; the address annotation should not be on the private Service.
 
@@ -57548,6 +57584,58 @@ alphanumeric character.</p>
 </tr>
 </tbody>
 </table>
+###IngressLoadBalancerService { #hypershift.openshift.io/v1beta1.IngressLoadBalancerService }
+<p>
+(<em>Appears on:</em>
+<a href="#hypershift.openshift.io/v1beta1.IngressOperatorSpec">IngressOperatorSpec</a>)
+</p>
+<p>
+<p>IngressLoadBalancerService configures the Service of type LoadBalancer
+that publishes the default ingress controller of the hosted cluster.</p>
+</p>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>
+<code>loadBalancerClass</code></br>
+<em>
+string
+</em>
+</td>
+<td>
+<em>(Optional)</em>
+<p>loadBalancerClass sets Service.spec.loadBalancerClass to select the
+load balancer controller of the hosted cluster that provisions the
+Service. Must be a valid Kubernetes qualified-name (e.g.,
+&ldquo;example.com/my-lb-class&rdquo;). Immutable, like the Service field.</p>
+</td>
+</tr>
+<tr>
+<td>
+<code>serviceAnnotations</code></br>
+<em>
+map[string]string
+</em>
+</td>
+<td>
+<em>(Optional)</em>
+<p>serviceAnnotations is a map of annotations applied to the Service, as
+expected by the load balancer controller. Keys follow the same rules
+as spec.services[].servicePublishingStrategy.loadBalancer.serviceAnnotations:
+keys in the reserved kubernetes.io/, k8s.io/ and openshift.io/ domains
+are rejected, keys are limited to 317 characters, values to 253
+characters, and at most 10 annotations are accepted. Annotations can
+be changed: keys removed from this map are removed from the Service.</p>
+</td>
+</tr>
+</tbody>
+</table>
 ###IngressOperatorSpec { #hypershift.openshift.io/v1beta1.IngressOperatorSpec }
 <p>
 (<em>Appears on:</em>
@@ -57623,6 +57711,31 @@ signed by the cluster&rsquo;s root CA.</p>
 <p>Note: a cluster-admin in the hosted cluster can override the default ingress
 controller&rsquo;s certificate directly. That override takes precedence and the
 certificate referenced here is no longer served.</p>
+</td>
+</tr>
+<tr>
+<td>
+<code>loadBalancerService,omitzero</code></br>
+<em>
+<a href="#hypershift.openshift.io/v1beta1.IngressLoadBalancerService">
+IngressLoadBalancerService
+</a>
+</em>
+</td>
+<td>
+<em>(Optional)</em>
+<p>loadBalancerService publishes the default ingress controller of the
+hosted cluster through a Service of type LoadBalancer that HyperShift
+creates in the hosted cluster, instead of the Service managed by the
+ingress operator. Use it when the hosted cluster runs a load balancer
+controller that is selected with spec.loadBalancerClass and configured
+with its own annotations.</p>
+<p>When set, the default ingress controller is published with the Private
+endpoint publishing strategy (endpointPublishingStrategy is ignored),
+and the Service openshift-ingress/router-default-lb is created with the
+given loadBalancerClass and serviceAnnotations. It selects the router
+pods of the default ingress controller and exposes ports 80 and 443.
+When unset, that Service is removed.</p>
 </td>
 </tr>
 </tbody>
@@ -59375,17 +59488,20 @@ Becomes mutable at GA when the Day 2 sidecar mechanism is in place.</p>
 controllers are preserved. HyperShift does not validate annotation
 value semantics — correctness is the user&rsquo;s responsibility, same as
 setting annotations on any Kubernetes Service.
-Only keys starting with a known load balancer provider prefix are
-accepted: metallb.io/, metallb.universe.tf/,
+Keys are free-form so that any load balancer controller selected with
+loadBalancerClass can receive its own annotations. Keys in the
+reserved kubernetes.io/, k8s.io/ and openshift.io/ domains (and their
+subdomains) are rejected, because those keys are owned by Kubernetes,
+cloud providers and OpenShift components. The following reserved
+prefixes stay accepted for backward compatibility:
 service.beta.kubernetes.io/aws-load-balancer-eip,
 service.beta.kubernetes.io/aws-load-balancer-subnet,
 service.beta.kubernetes.io/aws-load-balancer-target-group,
-service.beta.kubernetes.io/azure-load-balancer-ipv,
-service.beta.kubernetes.io/azure-load-balancer-resource-group,
-networking.gke.io/, cis.f5.com/, lbipam.cilium.io/ and
-loadbalancer.openstack.org/. The networking.gke.io/load-balancer-type
-annotation is not allowed because it controls whether the load
-balancer is internal or external. Annotation keys are limited to 317
+service.beta.kubernetes.io/azure-load-balancer-ipv and
+service.beta.kubernetes.io/azure-load-balancer-resource-group.
+The networking.gke.io/load-balancer-type annotation is not allowed
+because it controls whether the load balancer is internal or
+external. Annotation keys are limited to 317
 characters. The name segment must start and end with an alphanumeric
 character and is limited to 63 characters.
 Values are limited to 253 characters.

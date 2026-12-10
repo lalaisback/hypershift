@@ -1186,17 +1186,20 @@ type LoadBalancerPublishingStrategy struct {
 	// controllers are preserved. HyperShift does not validate annotation
 	// value semantics — correctness is the user's responsibility, same as
 	// setting annotations on any Kubernetes Service.
-	// Only keys starting with a known load balancer provider prefix are
-	// accepted: metallb.io/, metallb.universe.tf/,
+	// Keys are free-form so that any load balancer controller selected with
+	// loadBalancerClass can receive its own annotations. Keys in the
+	// reserved kubernetes.io/, k8s.io/ and openshift.io/ domains (and their
+	// subdomains) are rejected, because those keys are owned by Kubernetes,
+	// cloud providers and OpenShift components. The following reserved
+	// prefixes stay accepted for backward compatibility:
 	// service.beta.kubernetes.io/aws-load-balancer-eip,
 	// service.beta.kubernetes.io/aws-load-balancer-subnet,
 	// service.beta.kubernetes.io/aws-load-balancer-target-group,
-	// service.beta.kubernetes.io/azure-load-balancer-ipv,
-	// service.beta.kubernetes.io/azure-load-balancer-resource-group,
-	// networking.gke.io/, cis.f5.com/, lbipam.cilium.io/ and
-	// loadbalancer.openstack.org/. The networking.gke.io/load-balancer-type
-	// annotation is not allowed because it controls whether the load
-	// balancer is internal or external. Annotation keys are limited to 317
+	// service.beta.kubernetes.io/azure-load-balancer-ipv and
+	// service.beta.kubernetes.io/azure-load-balancer-resource-group.
+	// The networking.gke.io/load-balancer-type annotation is not allowed
+	// because it controls whether the load balancer is internal or
+	// external. Annotation keys are limited to 317
 	// characters. The name segment must start and end with an alphanumeric
 	// character and is limited to 63 characters.
 	// Values are limited to 253 characters.
@@ -1205,7 +1208,8 @@ type LoadBalancerPublishingStrategy struct {
 	// +openshift:enable:FeatureGate=DeterministicLBIP
 	// +kubebuilder:validation:MinProperties=1
 	// +kubebuilder:validation:MaxProperties=10
-	// +kubebuilder:validation:XValidation:rule=`self.all(k, k.startsWith('metallb.io/') || k.startsWith('metallb.universe.tf/') || k.startsWith('service.beta.kubernetes.io/aws-load-balancer-eip') || k.startsWith('service.beta.kubernetes.io/aws-load-balancer-subnet') || k.startsWith('service.beta.kubernetes.io/aws-load-balancer-target-group') || k.startsWith('service.beta.kubernetes.io/azure-load-balancer-ipv') || k.startsWith('service.beta.kubernetes.io/azure-load-balancer-resource-group') || (k.startsWith('networking.gke.io/') && k != 'networking.gke.io/load-balancer-type') || k.startsWith('cis.f5.com/') || k.startsWith('lbipam.cilium.io/') || k.startsWith('loadbalancer.openstack.org/'))`,message="serviceAnnotations keys must start with a known load balancer provider prefix (e.g. metallb.io/, service.beta.kubernetes.io/aws-load-balancer-eip, lbipam.cilium.io/); networking.gke.io/load-balancer-type is not allowed; see the field description for the full list"
+	// +kubebuilder:validation:XValidation:rule=`self.all(k, k.startsWith('service.beta.kubernetes.io/aws-load-balancer-eip') || k.startsWith('service.beta.kubernetes.io/aws-load-balancer-subnet') || k.startsWith('service.beta.kubernetes.io/aws-load-balancer-target-group') || k.startsWith('service.beta.kubernetes.io/azure-load-balancer-ipv') || k.startsWith('service.beta.kubernetes.io/azure-load-balancer-resource-group') || !k.matches('^([^/]*\\.)?(kubernetes|k8s|openshift)\\.io/'))`,message="serviceAnnotations keys must not use the reserved kubernetes.io/, k8s.io/ or openshift.io/ domains; see the field description for the accepted exceptions"
+	// +kubebuilder:validation:XValidation:rule=`self.all(k, k != 'networking.gke.io/load-balancer-type')`,message="networking.gke.io/load-balancer-type is not allowed"
 	// +kubebuilder:validation:XValidation:rule=`self.all(k, size(k) <= 317)`,message="annotation keys must be at most 317 characters"
 	// +kubebuilder:validation:XValidation:rule=`self.all(k, k.matches('^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*\\/)?[A-Za-z0-9]([-A-Za-z0-9_.]{0,61}[A-Za-z0-9])?$'))`,message="annotation keys must be valid qualified names: an optional DNS subdomain prefix followed by '/', then a name of at most 63 characters starting and ending with an alphanumeric character"
 	// +kubebuilder:validation:XValidation:rule=`self.all(k, size(self[k]) <= 253)`,message="annotation values must be at most 253 characters"

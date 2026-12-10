@@ -344,6 +344,40 @@ func TestNewIngressParams(t *testing.T) {
 				},
 			},
 		},
+		{
+			name: "When loadBalancerService is set via OperatorConfiguration, it should propagate it and use the Private strategy",
+			args: args{
+				hcp: &hyperv1.HostedControlPlane{
+					Spec: hyperv1.HostedControlPlaneSpec{
+						OperatorConfiguration: &hyperv1.OperatorConfiguration{
+							IngressOperator: &hyperv1.IngressOperatorSpec{
+								// Ignored when loadBalancerService is set.
+								EndpointPublishingStrategy: &v1.EndpointPublishingStrategy{
+									Type: v1.LoadBalancerServiceStrategyType,
+								},
+								LoadBalancerService: hyperv1.IngressLoadBalancerService{
+									LoadBalancerClass:  "lb.example.com/f5-vip",
+									ServiceAnnotations: map[string]string{"lb.example.com/vip": "10.20.0.10"},
+								},
+							},
+						},
+					},
+				},
+			},
+			want: &IngressParams{
+				IngressSubdomain:  "apps.",
+				Replicas:          1,
+				LoadBalancerScope: v1.ExternalLoadBalancer,
+				EndpointPublishingStrategy: &v1.EndpointPublishingStrategy{
+					Type:    v1.PrivateStrategyType,
+					Private: &v1.PrivateStrategy{},
+				},
+				LoadBalancerService: &hyperv1.IngressLoadBalancerService{
+					LoadBalancerClass:  "lb.example.com/f5-vip",
+					ServiceAnnotations: map[string]string{"lb.example.com/vip": "10.20.0.10"},
+				},
+			},
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

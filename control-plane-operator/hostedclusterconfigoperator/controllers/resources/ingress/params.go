@@ -20,6 +20,7 @@ type IngressParams struct {
 	LoadBalancerIP             string
 	EndpointPublishingStrategy *v1.EndpointPublishingStrategy
 	DefaultCertificate         hyperv1.IngressDefaultCertificateReference
+	LoadBalancerService        *hyperv1.IngressLoadBalancerService
 }
 
 func NewIngressParams(hcp *hyperv1.HostedControlPlane) *IngressParams {
@@ -31,6 +32,7 @@ func NewIngressParams(hcp *hyperv1.HostedControlPlane) *IngressParams {
 	loadBalancerScope := v1.ExternalLoadBalancer
 	var endpointPublishingStrategy *v1.EndpointPublishingStrategy
 	var defaultCertificate hyperv1.IngressDefaultCertificateReference
+	var loadBalancerService *hyperv1.IngressLoadBalancerService
 
 	if hcp.Spec.Platform.IBMCloud != nil && hcp.Spec.Platform.IBMCloud.ProviderType == configv1.IBMCloudProviderTypeUPI {
 		ibmCloudUPI = true
@@ -68,6 +70,17 @@ func NewIngressParams(hcp *hyperv1.HostedControlPlane) *IngressParams {
 	if hcp.Spec.OperatorConfiguration != nil && hcp.Spec.OperatorConfiguration.IngressOperator != nil {
 		endpointPublishingStrategy = hcp.Spec.OperatorConfiguration.IngressOperator.EndpointPublishingStrategy
 		defaultCertificate = hcp.Spec.OperatorConfiguration.IngressOperator.DefaultCertificate
+		if lbs := hcp.Spec.OperatorConfiguration.IngressOperator.LoadBalancerService; lbs.LoadBalancerClass != "" || len(lbs.ServiceAnnotations) > 0 {
+			loadBalancerService = lbs.DeepCopy()
+		}
+	}
+	// The default ingress controller is published through a HyperShift-managed
+	// LoadBalancer Service, so the ingress operator must not create its own.
+	if loadBalancerService != nil {
+		endpointPublishingStrategy = &v1.EndpointPublishingStrategy{
+			Type:    v1.PrivateStrategyType,
+			Private: &v1.PrivateStrategy{},
+		}
 	}
 
 	return &IngressParams{
@@ -81,5 +94,6 @@ func NewIngressParams(hcp *hyperv1.HostedControlPlane) *IngressParams {
 		LoadBalancerIP:             loadBalancerIP,
 		EndpointPublishingStrategy: endpointPublishingStrategy,
 		DefaultCertificate:         defaultCertificate,
+		LoadBalancerService:        loadBalancerService,
 	}
 }
