@@ -394,6 +394,59 @@ type IngressOperatorSpec struct {
 	//
 	// +optional
 	DefaultCertificate IngressDefaultCertificateReference `json:"defaultCertificate,omitzero"`
+
+	// loadBalancerService publishes the default ingress controller of the
+	// hosted cluster through a Service of type LoadBalancer that HyperShift
+	// creates in the hosted cluster, instead of the Service managed by the
+	// ingress operator. Use it when the hosted cluster runs a load balancer
+	// controller that is selected with spec.loadBalancerClass and configured
+	// with its own annotations.
+	//
+	// When set, the default ingress controller is published with the Private
+	// endpoint publishing strategy (endpointPublishingStrategy is ignored),
+	// and the Service openshift-ingress/router-default-lb is created with the
+	// given loadBalancerClass and serviceAnnotations. It selects the router
+	// pods of the default ingress controller and exposes ports 80 and 443.
+	// When unset, that Service is removed.
+	//
+	// +openshift:enable:FeatureGate=DeterministicLBIP
+	// +optional
+	LoadBalancerService IngressLoadBalancerService `json:"loadBalancerService,omitzero"`
+}
+
+// IngressLoadBalancerService configures the Service of type LoadBalancer
+// that publishes the default ingress controller of the hosted cluster.
+// +kubebuilder:validation:MinProperties=1
+// +kubebuilder:validation:XValidation:rule="has(self.loadBalancerClass) == has(oldSelf.loadBalancerClass) && (!has(self.loadBalancerClass) || self.loadBalancerClass == oldSelf.loadBalancerClass)",message="loadBalancerClass is immutable"
+type IngressLoadBalancerService struct {
+	// loadBalancerClass sets Service.spec.loadBalancerClass to select the
+	// load balancer controller of the hosted cluster that provisions the
+	// Service. Must be a valid Kubernetes qualified-name (e.g.,
+	// "example.com/my-lb-class"). Immutable, like the Service field.
+	//
+	// +kubebuilder:validation:XValidation:rule=`self.matches('^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*\\/)?[A-Za-z0-9]([A-Za-z0-9._-]*[A-Za-z0-9])?$')`,message="loadBalancerClass must be a valid qualified-name (e.g., example.com/my-lb-class)"
+	// +kubebuilder:validation:XValidation:rule=`self.contains("/") ? self.split("/")[1].size() <= 63 : self.size() <= 63`,message="loadBalancerClass name segment must be at most 63 characters"
+	// +kubebuilder:validation:MaxLength=253
+	// +kubebuilder:validation:MinLength=1
+	// +optional
+	LoadBalancerClass string `json:"loadBalancerClass,omitempty"`
+
+	// serviceAnnotations is a map of annotations applied to the Service, as
+	// expected by the load balancer controller. Keys follow the same rules
+	// as spec.services[].servicePublishingStrategy.loadBalancer.serviceAnnotations:
+	// keys in the reserved kubernetes.io/, k8s.io/ and openshift.io/ domains
+	// are rejected, keys are limited to 317 characters, values to 253
+	// characters, and at most 10 annotations are accepted. Annotations can
+	// be changed: keys removed from this map are removed from the Service.
+	//
+	// +kubebuilder:validation:MinProperties=1
+	// +kubebuilder:validation:MaxProperties=10
+	// +kubebuilder:validation:XValidation:rule=`self.all(k, !k.matches('^([^/]*\\.)?(kubernetes|k8s|openshift)\\.io/'))`,message="serviceAnnotations keys must not use the reserved kubernetes.io/, k8s.io/ or openshift.io/ domains"
+	// +kubebuilder:validation:XValidation:rule=`self.all(k, size(k) <= 317)`,message="annotation keys must be at most 317 characters"
+	// +kubebuilder:validation:XValidation:rule=`self.all(k, k.matches('^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*\\/)?[A-Za-z0-9]([-A-Za-z0-9_.]{0,61}[A-Za-z0-9])?$'))`,message="annotation keys must be valid qualified names: an optional DNS subdomain prefix followed by '/', then a name of at most 63 characters starting and ending with an alphanumeric character"
+	// +kubebuilder:validation:XValidation:rule=`self.all(k, size(self[k]) <= 253)`,message="annotation values must be at most 253 characters"
+	// +optional
+	ServiceAnnotations map[string]string `json:"serviceAnnotations,omitempty"`
 }
 
 // IngressDefaultCertificateReference contains a reference to a TLS Secret
