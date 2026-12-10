@@ -1,0 +1,108 @@
+name: IBM Cloud VPC fork image
+
+# Builds the all-in-one HyperShift image (HyperShift Operator + Control Plane
+# Operator, from Dockerfile.dev) for the IBM Cloud VPC fork and pushes it to
+# Quay. The same digest is meant to be used for the HO override and for the
+# hypershift.openshift.io/control-plane-operator-image annotation.
+#
+# Configuration (repository settings):
+#   vars.IMAGE_REPOSITORY  e.g. quay.io/<namespace>/hypershift
+#   secrets.QUAY_USERNAME  Quay robot account name
+#   secrets.QUAY_PASSWORD  Quay robot account token
+# Without these, the image is built but not pushed.
+
+on:
+  push:
+    branches:
+      - 'ibmvpc/**'
+      - 'feat/**'
+    tags:
+      - 'ibmvpc-v*'
+  pull_request:
+    branches:
+      - 'ibmvpc/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ibmvpc-image-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  image:
+    name: Build hypershift image
+    if: github.repository != 'openshift/hypershift'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      IMAGE_REPOSITORY: ${{ vars.IMAGE_REPOSITORY }}
+    steps:
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h /
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Decide whether to push
+        id: mode
+        run: |
+          if [ -n "${IMAGE_REPOSITORY}" ] && [ -n "${{ secrets.QUAY_USERNAME }}" ] && [ "${{ github.event_name }}" != "pull_request" ]; then
+            echo "push=true" >> "$GITHUB_OUTPUT"
+            echo "repo=${IMAGE_REPOSITORY}" >> "$GITHUB_OUTPUT"
+          else
+            echo "push=false" >> "$GITHUB_OUTPUT"
+            echo "repo=localhost/hypershift" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Log in to Quay
+        if: steps.mode.outputs.push == 'true'
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: quay.io
+          username: ${{ secrets.QUAY_USERNAME }}
+          password: ${{ secrets.QUAY_PASSWORD }}
+
+      - name: Image metadata
+        id: meta
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        with:
+          images: ${{ steps.mode.outputs.repo }}
+          tags: |
+            type=sha,prefix=sha-,format=short
+            type=ref,event=branch
+            type=ref,event=tag
+            type=ref,event=pr
+            type=raw,value=ibmvpc-latest,enable=${{ github.ref == 'refs/heads/ibmvpc/main' }}
+
+      - name: Build and push
+        id: build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: Dockerfile.dev
+          platforms: linux/amd64
+          push: ${{ steps.mode.outputs.push == 'true' }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          build-args: |
+            COMMIT_HASH=${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Summary
+        run: |
+          {
+            echo "### hypershift image"
+            echo ""
+            echo "- Commit: \`${{ github.sha }}\`"
+            echo "- Pushed: ${{ steps.mode.outputs.push }}"
+            echo "- Digest: \`${{ steps.build.outputs.digest }}\`"
+            if [ "${{ steps.mode.outputs.push }}" = "true" ]; then
+              echo "- Reference: \`${{ steps.mode.outputs.repo }}@${{ steps.build.outputs.digest }}\`"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
